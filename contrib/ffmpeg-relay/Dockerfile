@@ -1,7 +1,7 @@
 # Official Jellyfin image plus:
 #  * the FFmpeg:targetos patch (Jellyfin.Api, MediaBrowser.Controller and
 #    MediaBrowser.MediaEncoding rebuilt from this branch), and
-#  * ffmpeg-relay replacing /usr/lib/jellyfin-ffmpeg/ffmpeg.
+#  * ffmpeg-relay replacing /usr/lib/jellyfin-ffmpeg/ffmpeg (original kept as ffmpeg.local).
 #
 # Build from the repository root:
 #
@@ -27,4 +27,7 @@ COPY --from=server /out/Jellyfin.Api.dll \
                    /out/MediaBrowser.Controller.dll \
                    /out/MediaBrowser.MediaEncoding.dll \
                    /jellyfin/
+# Keep the image's own ffmpeg as ffmpeg.local: the relay runs it when the
+# Windows server cannot be reached.
+RUN mv /usr/lib/jellyfin-ffmpeg/ffmpeg /usr/lib/jellyfin-ffmpeg/ffmpeg.local
 COPY --from=relay /out/ffmpeg-relay /usr/lib/jellyfin-ffmpeg/ffmpeg

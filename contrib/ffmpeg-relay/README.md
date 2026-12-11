@@ -115,9 +115,23 @@ The client reads `FFMPEG_RELAY_ADDR` / `FFMPEG_RELAY_TOKEN` from the environment
 `addr=` / `token=` lines from `/etc/ffmpeg-relay.conf` when those are not set. Replace the
 image's ffmpeg **in place**: the real Linux `ffprobe` stays next to it, and probing keeps working locally.
 
+**Fallback when Windows is unreachable.** If the relay server can't be reached (2 s connect timeout),
+the client writes a line to `/config/log/ffmpeg-relay.log` and to stderr, which ends up in Jellyfin's
+FFmpeg log. It then runs `ffmpeg.local` from the same folder, which is the image's original ffmpeg, with the same
+arguments. It replaces itself with that process, so `q`, kill and exit codes behave exactly as without the relay.
+After a failure the server is skipped for 30 s, so Jellyfin's startup probes don't each wait for the timeout.
+Settings: `fallback=` / `FFMPEG_RELAY_FALLBACK` (a path, or `none`) and `log=` / `FFMPEG_RELAY_LOG`.
+
+One caveat: Jellyfin only checks ffmpeg's capabilities at startup. If Windows was reachable then, Jellyfin builds
+Windows GPU commands (AMF/D3D11), and the local Linux ffmpeg can't run those. So if the relay goes
+down while Jellyfin is running, video transcodes fail until it's back or Jellyfin restarts. After a restart with
+Windows unreachable, Jellyfin sees the local ffmpeg's capabilities and transcodes in software. Direct play,
+remuxing and audio-only jobs keep working through the fallback in both cases.
+
 **Option A: quick test with `docker cp`.** This is lost when the container is recreated, for example after an image update.
 
 ```sh
+docker exec jellyfin mv /usr/lib/jellyfin-ffmpeg/ffmpeg /usr/lib/jellyfin-ffmpeg/ffmpeg.local   # keep the original as fallback
 docker cp ffmpeg-relay jellyfin:/usr/lib/jellyfin-ffmpeg/ffmpeg
 printf 'addr=host.docker.internal:8763\ntoken=change-me\n' > ffmpeg-relay.conf
 docker cp ffmpeg-relay.conf jellyfin:/etc/ffmpeg-relay.conf

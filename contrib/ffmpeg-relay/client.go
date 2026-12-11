@@ -3,11 +3,13 @@ package main
 import (
 	"bufio"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -19,17 +21,42 @@ import (
 //
 //	FFMPEG_RELAY_ADDR   / addr   host:port of the relay server (default host.docker.internal:8763)
 //	FFMPEG_RELAY_TOKEN  / token  shared secret, must match the server's token
+//	FFMPEG_RELAY_FALLBACK / fallback  local ffmpeg to run when the server is unreachable
+//	                                (default: ffmpeg.local next to this binary, if present; "none" disables)
+//	FFMPEG_RELAY_LOG    / log    log file for fallbacks (default /config/log/ffmpeg-relay.log, if /config/log exists)
 func clientMain(args []string) int {
 	fileCfg := readClientConfig(clientConfigPath)
 	addr := firstNonEmpty(os.Getenv("FFMPEG_RELAY_ADDR"), fileCfg["addr"], "host.docker.internal:8763")
 	token := firstNonEmpty(os.Getenv("FFMPEG_RELAY_TOKEN"), fileCfg["token"])
 	cwd, _ := os.Getwd()
 
-	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	fallback := fallbackPath(firstNonEmpty(os.Getenv("FFMPEG_RELAY_FALLBACK"), fileCfg["fallback"]))
+	logPath := firstNonEmpty(os.Getenv("FFMPEG_RELAY_LOG"), fileCfg["log"], defaultLogPath)
+
+	// While the server is known to be down, skip the connect timeout so that
+	// Jellyfin's startup probes fall back immediately.
+	var conn net.Conn
+	err := errRecentlyDown
+	if !recentlyDown() {
+		conn, err = net.DialTimeout("tcp", addr, 2*time.Second)
+	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ffmpeg-relay: cannot reach relay server at %s: %v\n", addr, err)
+		markDown(err != errRecentlyDown)
+		if fallback == "" {
+			logLine(logPath, fmt.Sprintf("relay server %s unreachable (%v), no local fallback ffmpeg", addr, err))
+			fmt.Fprintf(os.Stderr, "ffmpeg-relay: cannot reach relay server at %s: %v\n", addr, err)
+			return 1
+		}
+		logLine(logPath, fmt.Sprintf("relay server %s unreachable (%v), running local %s %s", addr, err, fallback, strings.Join(args, " ")))
+		fmt.Fprintf(os.Stderr, "ffmpeg-relay: relay server %s unreachable (%v), using local %s\n", addr, err, fallback)
+		// Replaces this process, so Jellyfin's stdin keys, kill and exit code apply directly.
+		if err := execFallback(fallback, args); err != nil {
+			logLine(logPath, fmt.Sprintf("starting local fallback %s failed: %v", fallback, err))
+			fmt.Fprintf(os.Stderr, "ffmpeg-relay: starting local fallback %s failed: %v\n", fallback, err)
+		}
 		return 1
 	}
+	clearDown()
 	if tc, ok := conn.(*net.TCPConn); ok {
 		_ = tc.SetNoDelay(true)
 		_ = tc.SetKeepAlive(true)
@@ -130,4 +157,66 @@ func firstNonEmpty(v ...string) string {
 		}
 	}
 	return ""
+}
+
+const (
+	defaultLogPath = "/config/log/ffmpeg-relay.log"
+	downMarker     = "/tmp/ffmpeg-relay.down"
+	downFor        = 30 * time.Second
+)
+
+var errRecentlyDown = errors.New("server was unreachable less than 30s ago")
+
+// fallbackPath resolves the local ffmpeg used when the relay server cannot be reached.
+func fallbackPath(configured string) string {
+	if strings.EqualFold(configured, "none") {
+		return ""
+	}
+	if configured != "" {
+		return configured
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	p := filepath.Join(filepath.Dir(self), "ffmpeg.local")
+	if st, err := os.Stat(p); err == nil && !st.IsDir() {
+		return p
+	}
+	return ""
+}
+
+func recentlyDown() bool {
+	st, err := os.Stat(downMarker)
+	return err == nil && time.Since(st.ModTime()) < downFor
+}
+
+// markDown records a failed connection; refresh only for real dial failures so
+// the marker expires and the server is retried every downFor.
+func markDown(refresh bool) {
+	if !refresh {
+		return
+	}
+	_ = os.WriteFile(downMarker, nil, 0o644)
+	now := time.Now()
+	_ = os.Chtimes(downMarker, now, now)
+}
+
+func clearDown() {
+	_ = os.Remove(downMarker)
+}
+
+func logLine(path, msg string) {
+	if path == "" || strings.EqualFold(path, "none") {
+		return
+	}
+	if _, err := os.Stat(filepath.Dir(path)); err != nil {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "%s %s\n", time.Now().Format(time.RFC3339), msg)
 }
