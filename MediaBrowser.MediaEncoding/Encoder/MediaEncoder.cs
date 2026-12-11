@@ -238,7 +238,7 @@ namespace MediaBrowser.MediaEncoding.Encoder
                 _proberSupportsFirstVideoFrame = validator.CheckSupportedProberOption("only_first_vframe", _ffprobePath);
 
                 // Check the Vaapi device vendor
-                if (OperatingSystem.IsLinux()
+                if (_config.IsFFmpegTargetLinux()
                     && SupportsHwaccel("vaapi")
                     && !string.IsNullOrEmpty(options.VaapiDevice)
                     && options.HardwareAccelerationType == HardwareAccelerationType.vaapi)
@@ -854,7 +854,7 @@ namespace MediaBrowser.MediaEncoding.Encoder
             {
                 var hardwareAccelerationType = options.HardwareAccelerationType;
                 var supportsKeyFrameOnly = (hardwareAccelerationType == HardwareAccelerationType.nvenc && options.EnableEnhancedNvdecDecoder)
-                                           || (hardwareAccelerationType == HardwareAccelerationType.amf && OperatingSystem.IsWindows())
+                                           || (hardwareAccelerationType == HardwareAccelerationType.amf && _config.IsFFmpegTargetWindows())
                                            || (hardwareAccelerationType == HardwareAccelerationType.qsv && options.PreferSystemNativeHwDecoder)
                                            || hardwareAccelerationType == HardwareAccelerationType.vaapi
                                            || hardwareAccelerationType == HardwareAccelerationType.videotoolbox

@@ -50,6 +50,14 @@ namespace MediaBrowser.Controller.Extensions
         public const string FfmpegPathKey = "ffmpeg";
 
         /// <summary>
+        /// The key for the operating system the ffmpeg binary runs on ("windows", "linux" or "macos").
+        /// Defaults to the operating system Jellyfin runs on. Set it when ffmpeg is a wrapper that
+        /// forwards to a native ffmpeg on another OS (for example a Linux container using the Windows host's GPU),
+        /// so hardware acceleration arguments are generated for that OS.
+        /// </summary>
+        public const string FfmpegTargetOsKey = "FFmpeg:targetos";
+
+        /// <summary>
         /// The key for a setting that indicates whether kestrel should bind to a unix socket.
         /// </summary>
         public const string BindToUnixSocketKey = "kestrel:socket";
@@ -82,6 +90,30 @@ namespace MediaBrowser.Controller.Extensions
         /// <exception cref="FormatException">The config value is not a valid bool string. See <see cref="bool.Parse(string)"/>.</exception>
         public static bool HostWebClient(this IConfiguration configuration)
             => configuration.GetValue<bool>(HostWebClientKey);
+
+        /// <summary>
+        /// Gets a value indicating whether ffmpeg runs on Windows, see <see cref="FfmpegTargetOsKey"/>.
+        /// </summary>
+        /// <param name="configuration">The configuration to read the setting from.</param>
+        /// <returns><c>true</c> if ffmpeg command lines should target Windows.</returns>
+        public static bool IsFFmpegTargetWindows(this IConfiguration? configuration)
+            => IsFFmpegTargetOs(configuration, "windows", OperatingSystem.IsWindows());
+
+        /// <summary>
+        /// Gets a value indicating whether ffmpeg runs on Linux, see <see cref="FfmpegTargetOsKey"/>.
+        /// </summary>
+        /// <param name="configuration">The configuration to read the setting from.</param>
+        /// <returns><c>true</c> if ffmpeg command lines should target Linux.</returns>
+        public static bool IsFFmpegTargetLinux(this IConfiguration? configuration)
+            => IsFFmpegTargetOs(configuration, "linux", OperatingSystem.IsLinux());
+
+        /// <summary>
+        /// Gets a value indicating whether ffmpeg runs on macOS, see <see cref="FfmpegTargetOsKey"/>.
+        /// </summary>
+        /// <param name="configuration">The configuration to read the setting from.</param>
+        /// <returns><c>true</c> if ffmpeg command lines should target macOS.</returns>
+        public static bool IsFFmpegTargetMacOS(this IConfiguration? configuration)
+            => IsFFmpegTargetOs(configuration, "macos", OperatingSystem.IsMacOS());
 
         /// <summary>
         /// Gets the FFmpeg probe size from the <see cref="IConfiguration" />.
@@ -146,5 +178,13 @@ namespace MediaBrowser.Controller.Extensions
         /// <returns>The sqlite cache size.</returns>
         public static int? GetSqliteCacheSize(this IConfiguration configuration)
             => configuration.GetValue<int?>(SqliteCacheSizeKey);
+
+        private static bool IsFFmpegTargetOs(IConfiguration? configuration, string os, bool hostDefault)
+        {
+            var target = configuration?[FfmpegTargetOsKey];
+            return string.IsNullOrWhiteSpace(target)
+                ? hostDefault
+                : string.Equals(target.Trim(), os, StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

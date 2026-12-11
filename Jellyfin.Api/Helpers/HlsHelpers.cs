@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Api.Models.StreamingDtos;
@@ -125,6 +126,15 @@ public static class HlsHelpers
 
             // Replace fMP4 init file URI.
             text = text.Replace(fmp4InitFileName, newFmp4InitFileName, StringComparison.InvariantCulture);
+
+            // When ffmpeg runs on another OS (FFmpeg:targetos), it writes the init file URI as a path in
+            // its own file system, so match any directory in front of the init file name.
+            var initFileName = GetFmp4InitFileName(path, state, false);
+            text = Regex.Replace(
+                text,
+                "(#EXT-X-MAP:URI=\")[^\"]*[\\\\/]" + Regex.Escape(initFileName) + "\"",
+                "${1}" + newFmp4InitFileName.Replace("$", "$$", StringComparison.Ordinal) + "\"",
+                RegexOptions.CultureInvariant);
         }
 
         return text;

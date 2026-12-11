@@ -201,6 +201,13 @@ namespace MediaBrowser.Controller.MediaEncoding
         [GeneratedRegex(@"\s+")]
         private static partial Regex WhiteSpaceRegex();
 
+        /// <summary>
+        /// Gets a value indicating whether the ffmpeg binary runs on Windows.
+        /// This is the host OS unless overridden with the <c>FFmpeg:targetos</c> setting.
+        /// </summary>
+        /// <returns><c>true</c> if ffmpeg command lines should target Windows.</returns>
+        public bool IsFFmpegTargetWindows() => _config.IsFFmpegTargetWindows();
+
         public string GetH264Encoder(EncodingJobInfo state, EncodingOptions encodingOptions)
             => GetH26xOrAv1Encoder("libx264", "h264", state, encodingOptions);
 
@@ -415,7 +422,7 @@ namespace MediaBrowser.Controller.MediaEncoding
 
             // prefer 'tonemap_vaapi' over 'vpp_qsv' on Linux for supporting Gen9/KBLx.
             // 'vpp_qsv' requires VPL, which is only supported on Gen12/TGLx and newer.
-            if (OperatingSystem.IsWindows()
+            if (_config.IsFFmpegTargetWindows()
                 && options.HardwareAccelerationType == HardwareAccelerationType.qsv
                 && _mediaEncoder.EncoderVersion < _minFFmpegQsvVppTonemapOption)
             {
@@ -953,13 +960,13 @@ namespace MediaBrowser.Controller.MediaEncoding
         private string GetQsvDeviceArgs(string renderNodePath, string alias)
         {
             var arg = " -init_hw_device qsv=" + (alias ?? QsvAlias);
-            if (OperatingSystem.IsLinux())
+            if (_config.IsFFmpegTargetLinux())
             {
                 // derive qsv from vaapi device
                 return GetVaapiDeviceArgs(renderNodePath, "iHD", "i915", "0x8086", null, VaapiAlias) + arg + "@" + VaapiAlias;
             }
 
-            if (OperatingSystem.IsWindows())
+            if (_config.IsFFmpegTargetWindows())
             {
                 // on Windows, the deviceIndex is an int
                 if (int.TryParse(renderNodePath, NumberStyles.Integer, CultureInfo.InvariantCulture, out int deviceIndex))
@@ -1028,9 +1035,9 @@ namespace MediaBrowser.Controller.MediaEncoding
             }
 
             var args = new StringBuilder();
-            var isWindows = OperatingSystem.IsWindows();
-            var isLinux = OperatingSystem.IsLinux();
-            var isMacOS = OperatingSystem.IsMacOS();
+            var isWindows = _config.IsFFmpegTargetWindows();
+            var isLinux = _config.IsFFmpegTargetLinux();
+            var isMacOS = _config.IsFFmpegTargetMacOS();
             var optHwaccelType = options.HardwareAccelerationType;
             var vidDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
             var isHwTonemapAvailable = IsHwTonemapAvailable(state, options);
@@ -2145,7 +2152,7 @@ namespace MediaBrowser.Controller.MediaEncoding
             }
             else if (hardwareAccelerationType == HardwareAccelerationType.qsv)
             {
-                if (OperatingSystem.IsLinux())
+                if (_config.IsFFmpegTargetLinux())
                 {
                     var ver = Environment.OSVersion.Version;
                     var isFixedKernel60 = ver.Major == 6 && ver.Minor == 0 && ver >= _minFixedKernel60i915Hang;
@@ -4249,7 +4256,7 @@ namespace MediaBrowser.Controller.MediaEncoding
                 return (null, null, null);
             }
 
-            var isWindows = OperatingSystem.IsWindows();
+            var isWindows = _config.IsFFmpegTargetWindows();
             var vidDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
             var isSwDecoder = string.IsNullOrEmpty(vidDecoder);
             var isSwEncoder = !vidEncoder.Contains("amf", StringComparison.OrdinalIgnoreCase);
@@ -4475,8 +4482,8 @@ namespace MediaBrowser.Controller.MediaEncoding
                 return (null, null, null);
             }
 
-            var isWindows = OperatingSystem.IsWindows();
-            var isLinux = OperatingSystem.IsLinux();
+            var isWindows = _config.IsFFmpegTargetWindows();
+            var isLinux = _config.IsFFmpegTargetLinux();
             var vidDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
             var isSwDecoder = string.IsNullOrEmpty(vidDecoder);
             var isSwEncoder = !vidEncoder.Contains("qsv", StringComparison.OrdinalIgnoreCase);
@@ -5083,7 +5090,7 @@ namespace MediaBrowser.Controller.MediaEncoding
                 return (null, null, null);
             }
 
-            var isLinux = OperatingSystem.IsLinux();
+            var isLinux = _config.IsFFmpegTargetLinux();
             var vidDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
             var isSwDecoder = string.IsNullOrEmpty(vidDecoder);
             var isSwEncoder = !vidEncoder.Contains("vaapi", StringComparison.OrdinalIgnoreCase);
@@ -5837,7 +5844,7 @@ namespace MediaBrowser.Controller.MediaEncoding
             }
 
             // ReSharper disable once InconsistentNaming
-            var isMacOS = OperatingSystem.IsMacOS();
+            var isMacOS = _config.IsFFmpegTargetMacOS();
             var vidDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
             var isVtDecoder = vidDecoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
             var isVtEncoder = vidEncoder.Contains("videotoolbox", StringComparison.OrdinalIgnoreCase);
@@ -6026,7 +6033,7 @@ namespace MediaBrowser.Controller.MediaEncoding
                 return (null, null, null);
             }
 
-            var isLinux = OperatingSystem.IsLinux();
+            var isLinux = _config.IsFFmpegTargetLinux();
             var vidDecoder = GetHardwareVideoDecoder(state, options) ?? string.Empty;
             var isSwDecoder = string.IsNullOrEmpty(vidDecoder);
             var isSwEncoder = !vidEncoder.Contains("rkmpp", StringComparison.OrdinalIgnoreCase);
@@ -6659,9 +6666,9 @@ namespace MediaBrowser.Controller.MediaEncoding
         /// <returns>Hardware accelerator type.</returns>
         public string GetHwaccelType(EncodingJobInfo state, EncodingOptions options, string videoCodec, int bitDepth, bool outputHwSurface)
         {
-            var isWindows = OperatingSystem.IsWindows();
-            var isLinux = OperatingSystem.IsLinux();
-            var isMacOS = OperatingSystem.IsMacOS();
+            var isWindows = _config.IsFFmpegTargetWindows();
+            var isLinux = _config.IsFFmpegTargetLinux();
+            var isMacOS = _config.IsFFmpegTargetMacOS();
             var isD3d11Supported = isWindows && _mediaEncoder.SupportsHwaccel("d3d11va");
             var isVaapiSupported = isLinux && IsVaapiSupported(state);
             var isCudaSupported = (isLinux || isWindows) && IsCudaFullSupported();
@@ -6812,8 +6819,8 @@ namespace MediaBrowser.Controller.MediaEncoding
 
         public string GetQsvHwVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
         {
-            var isWindows = OperatingSystem.IsWindows();
-            var isLinux = OperatingSystem.IsLinux();
+            var isWindows = _config.IsFFmpegTargetWindows();
+            var isLinux = _config.IsFFmpegTargetLinux();
 
             if ((!isWindows && !isLinux)
                 || options.HardwareAccelerationType != HardwareAccelerationType.qsv)
@@ -6895,7 +6902,7 @@ namespace MediaBrowser.Controller.MediaEncoding
 
         public string GetNvdecVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
         {
-            if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+            if ((!_config.IsFFmpegTargetWindows() && !_config.IsFFmpegTargetLinux())
                 || options.HardwareAccelerationType != HardwareAccelerationType.nvenc)
             {
                 return null;
@@ -6968,7 +6975,7 @@ namespace MediaBrowser.Controller.MediaEncoding
 
         public string GetAmfVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
         {
-            if (!OperatingSystem.IsWindows()
+            if (!_config.IsFFmpegTargetWindows()
                 || options.HardwareAccelerationType != HardwareAccelerationType.amf)
             {
                 return null;
@@ -7024,7 +7031,7 @@ namespace MediaBrowser.Controller.MediaEncoding
 
         public string GetVaapiVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
         {
-            if (!OperatingSystem.IsLinux()
+            if (!_config.IsFFmpegTargetLinux()
                 || options.HardwareAccelerationType != HardwareAccelerationType.vaapi)
             {
                 return null;
@@ -7097,7 +7104,7 @@ namespace MediaBrowser.Controller.MediaEncoding
 
         public string GetVideotoolboxVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
         {
-            if (!OperatingSystem.IsMacOS()
+            if (!_config.IsFFmpegTargetMacOS()
                 || options.HardwareAccelerationType != HardwareAccelerationType.videotoolbox)
             {
                 return null;
@@ -7162,7 +7169,7 @@ namespace MediaBrowser.Controller.MediaEncoding
 
         public string GetRkmppVidDecoder(EncodingJobInfo state, EncodingOptions options, MediaStream videoStream, int bitDepth)
         {
-            var isLinux = OperatingSystem.IsLinux();
+            var isLinux = _config.IsFFmpegTargetLinux();
 
             if (!isLinux
                 || options.HardwareAccelerationType != HardwareAccelerationType.rkmpp)

@@ -1599,7 +1599,7 @@ public class DynamicHlsController : BaseJellyfinApiController
         }
         else if (string.Equals(segmentContainer, "mp4", StringComparison.OrdinalIgnoreCase))
         {
-            var outputFmp4HeaderArg = OperatingSystem.IsWindows() switch
+            var outputFmp4HeaderArg = _encodingHelper.IsFFmpegTargetWindows() switch
             {
                 // on Windows, the path of fmp4 header file needs to be configured
                 true => " -hls_fmp4_init_filename \"" + outputPrefix + "-1" + outputExtension + "\"",
