@@ -53,8 +53,8 @@ func TestTranslateArgsNvenc(t *testing.T) {
 	}
 	want := append([]string(nil), in...)
 	want[12] = "file:D:/Media/Movies/a.mkv"
-	want[22] = "C:/jellyfin/cache/transcodes/abc%d.mp4"
-	want[24] = "C:/jellyfin/cache/transcodes/abc.m3u8"
+	want[22] = `C:\jellyfin\cache\transcodes\abc%d.mp4`
+	want[24] = `C:\jellyfin\cache\transcodes\abc.m3u8`
 	if got := testTranslator(true).TranslateArgs(in); !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -86,5 +86,13 @@ func TestExitCode(t *testing.T) {
 		if got := exitCode(in); got != want {
 			t.Errorf("exitCode(%d) = %d, want %d", in, got, want)
 		}
+	}
+}
+
+func TestTranslateArgsWholePathUsesBackslashes(t *testing.T) {
+	in := []string{"-hls_fmp4_init_filename", "/config/data/subs/abc-1.mp4", "-i", "file:/media/a.mkv"}
+	want := []string{"-hls_fmp4_init_filename", `\\wsl.localhost\Ubuntu\srv\subs\abc-1.mp4`, "-i", "file:D:/Media/a.mkv"}
+	if got := testTranslator(false).TranslateArgs(in); !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }

@@ -101,6 +101,12 @@ func (t *Translator) TranslateArgs(args []string) []string {
 	prev := ""
 	for i, a := range args {
 		v := t.TranslatePath(a, filterOptions[prev])
+		if !filterOptions[prev] && t.Mapped(a) {
+			// A whole-argument path (output playlist, segment pattern, init file).
+			// Use native backslashes: with '/' in the playlist path, ffmpeg's HLS
+			// muxer prepends the playlist folder to the absolute fMP4 init path.
+			v = strings.ReplaceAll(v, "/", `\`)
+		}
 		if t.rewriteQsv {
 			v = rewriteQsvArg(prev, v)
 		}
