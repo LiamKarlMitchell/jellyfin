@@ -144,7 +144,8 @@ It starts from the official image, swaps in the three assemblies that carry the 
 and puts the relay over `/usr/lib/jellyfin-ffmpeg/ffmpeg`. This branch is based on **v12.4**, so the tag must be 12.4:
 
 ```sh
-docker build -f contrib/ffmpeg-relay/Dockerfile --build-arg JELLYFIN_TAG=12.4 -t jellyfin-relay .
+docker build -f contrib/ffmpeg-relay/Dockerfile --build-arg BASE_IMAGE=jellyfin/jellyfin:12.4 -t jellyfin-relay .
+# or: --build-arg BASE_IMAGE=linuxserver/jellyfin:latest   (while latest is 12.4)
 ```
 
 ```yaml

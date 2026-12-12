@@ -5,11 +5,12 @@
 #
 # Build from the repository root:
 #
-#   docker build -f contrib/ffmpeg-relay/Dockerfile --build-arg JELLYFIN_TAG=12.4 -t jellyfin-relay .
+#   docker build -f contrib/ffmpeg-relay/Dockerfile --build-arg BASE_IMAGE=linuxserver/jellyfin:latest -t jellyfin-relay .
 #
-# JELLYFIN_TAG must match the release this branch is based on (v12.4), because only the
-# three patched assemblies are swapped into the official image.
-ARG JELLYFIN_TAG=12.4
+# The base image must run the release this branch is based on (v12.4), because only the
+# three patched assemblies are swapped in.
+# Any Jellyfin 12.4 image: jellyfin/jellyfin:12.4 or linuxserver/jellyfin (whose "latest" must be 12.4).
+ARG BASE_IMAGE=jellyfin/jellyfin:12.4
 
 FROM golang:1.24 AS relay
 WORKDIR /src
@@ -22,12 +23,19 @@ COPY . .
 RUN dotnet publish Jellyfin.Server/Jellyfin.Server.csproj -c Release -o /out \
         -p:NuGetAudit=false -p:DebugSymbols=false -p:DebugType=none
 
-FROM jellyfin/jellyfin:${JELLYFIN_TAG}
+FROM ${BASE_IMAGE}
+# Works for both jellyfin/jellyfin (/jellyfin) and linuxserver/jellyfin (/usr/lib/jellyfin/bin):
+# the patched assemblies go wherever the image keeps Jellyfin.Api.dll.
 COPY --from=server /out/Jellyfin.Api.dll \
                    /out/MediaBrowser.Controller.dll \
                    /out/MediaBrowser.MediaEncoding.dll \
-                   /jellyfin/
+                   /tmp/jellyfin-patch/
 # Keep the image's own ffmpeg as ffmpeg.local: the relay runs it when the
 # Windows server cannot be reached.
-RUN mv /usr/lib/jellyfin-ffmpeg/ffmpeg /usr/lib/jellyfin-ffmpeg/ffmpeg.local
+RUN set -e; \
+    dir="$(dirname "$(find / -xdev -name Jellyfin.Api.dll -not -path '/tmp/*' -print -quit)")"; \
+    test -n "$dir" && test "$dir" != "."; \
+    echo "Patching Jellyfin in $dir"; \
+    cp /tmp/jellyfin-patch/*.dll "$dir/"; rm -rf /tmp/jellyfin-patch; \
+    mv /usr/lib/jellyfin-ffmpeg/ffmpeg /usr/lib/jellyfin-ffmpeg/ffmpeg.local
 COPY --from=relay /out/ffmpeg-relay /usr/lib/jellyfin-ffmpeg/ffmpeg
