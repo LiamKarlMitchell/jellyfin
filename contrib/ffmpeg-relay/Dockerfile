@@ -20,6 +20,11 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ffmpeg-relay .
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS server
 WORKDIR /src
 COPY . .
+# Official 12.x release builds stamp assemblies with a year-based version (12.4 = 26.4.0),
+# not the 12.4.0 in SharedVersion.cs. The patched DLLs must carry the same version as the
+# ones in the base image, or Jellyfin fails to load them at startup.
+ARG ASSEMBLY_VERSION=26.4.0
+RUN sed -i "s/AssemblyVersion(\"[^\"]*\")/AssemblyVersion(\"${ASSEMBLY_VERSION}\")/; s/AssemblyFileVersion(\"[^\"]*\")/AssemblyFileVersion(\"${ASSEMBLY_VERSION}\")/" SharedVersion.cs && cat SharedVersion.cs
 RUN dotnet publish Jellyfin.Server/Jellyfin.Server.csproj -c Release -o /out \
         -p:NuGetAudit=false -p:DebugSymbols=false -p:DebugType=none
 
