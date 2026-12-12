@@ -89,6 +89,7 @@ func clientMain(args []string) int {
 		}
 	}()
 
+	gotOutput := false
 	for {
 		t, p, err := readFrame(conn)
 		if err != nil {
@@ -97,14 +98,26 @@ func clientMain(args []string) int {
 		}
 		switch t {
 		case frameStdout:
+			gotOutput = true
 			if _, err := os.Stdout.Write(p); err != nil && err != io.ErrShortWrite {
 				// Reader went away (e.g. Jellyfin only read stderr). Keep draining.
 				_ = err
 			}
 		case frameStderr:
+			gotOutput = true
 			_, _ = os.Stderr.Write(p)
 		case frameError:
 			fmt.Fprintf(os.Stderr, "ffmpeg-relay: server error: %s\n", p)
+			// The server refused or failed before ffmpeg produced anything
+			// (bad token, ffmpeg.exe missing, ...): run locally instead.
+			if !gotOutput && fallback != "" {
+				conn.Close()
+				logLine(logPath, fmt.Sprintf("relay server error (%s), running local %s %s", p, fallback, strings.Join(args, " ")))
+				if err := execFallback(fallback, args); err != nil {
+					logLine(logPath, fmt.Sprintf("starting local fallback %s failed: %v", fallback, err))
+				}
+				return 1
+			}
 		case frameExit:
 			if len(p) != 4 {
 				return 1
